@@ -1,4 +1,5 @@
 /*
+  Strict-Transport-Security: max-age=31536000
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
@@ -8,9 +9,15 @@
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
 /empresa/*
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
+/2026/
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 /aviso-legal/
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
+/conectar/
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 /criterios/
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+/cve/
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
 /estadisticas/
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
@@ -19,6 +26,7 @@
 /guias/*
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
 /mis-empresas/
+  Cross-Origin-Opener-Policy: same-origin
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
 /plazos/
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
@@ -28,7 +36,7 @@
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
 /rss.xml
   Content-Type: application/rss+xml; charset=utf-8
-  Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: public, max-age=300
 /sitemap.xml
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
 /_astro/*
@@ -50,7 +58,11 @@
 /icon-512.png
   Cache-Control: public, max-age=2592000, stale-while-revalidate=86400
 /site.webmanifest
+  Cache-Control: public, max-age=3600, stale-while-revalidate=86400
+/capturas/*
   Cache-Control: public, max-age=2592000, stale-while-revalidate=86400
+/sw.js
+  Cache-Control: no-cache
 /robots.txt
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
 /precarga.json

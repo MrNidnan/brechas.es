@@ -1,4 +1,4 @@
-/** Datos expuestos con guía propia, del más delicado al menos. La letra los abrevia en /datos/registro.json. */
+/** Datos expuestos con guía propia, del más delicado al menos. La letra es la de cruce.ts. */
 export const datosConGuia = {
   salud: { letra: 's', ruta: '/guias/salud/', nombre: 'Datos de salud', tuyo: 'tus datos de salud' },
   dni: { letra: 'd', ruta: '/guias/dni/', nombre: 'DNI, NIE o pasaporte', tuyo: 'tu DNI' },
@@ -12,6 +12,18 @@ export const datosConGuia = {
     tuyo: 'tu teléfono, tu correo o tu dirección',
   },
 } as const
+
+const nombresCa = {
+  salud: ['Dades de salut', 'les teves dades de salut'],
+  dni: ['DNI, NIE o passaport', 'el DNI'],
+  tarjeta: ['Targeta bancària', 'la targeta'],
+  iban: ['IBAN', 'l’IBAN'],
+  contrasena: ['Contrasenya', 'la contrasenya'],
+  contacto: ['Telèfon, correu o adreça', 'el telèfon, el correu o l’adreça'],
+} satisfies Record<Dato, [string, string]>
+export function nombreDato(dato: Dato, ca: boolean, tuyo = false) {
+  return ca ? nombresCa[dato][tuyo ? 1 : 0] : datosConGuia[dato][tuyo ? 'tuyo' : 'nombre']
+}
 
 export type Dato = keyof typeof datosConGuia
 export const datos = Object.keys(datosConGuia) as Dato[]

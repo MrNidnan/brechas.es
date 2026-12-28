@@ -1,3 +1,5 @@
+import { alVolver, marcarNuevas, prepararMotor } from './cargar-motor'
+
 // Script ligero de la portada: atajos, panel de filtros, envío a la URL canónica y carga diferida de la gráfica.
 // No importa filtros.ts para evitar un micro-chunk compartido (859 B) que forzaba 2 RTT en serie en / y /brechas/.
 const buscador = document.querySelector<HTMLFormElement>('#buscador')!
@@ -9,27 +11,31 @@ const filtros = [...panel.querySelectorAll<HTMLSelectElement>('select')]
 const year = campo<HTMLSelectElement>('year')
 const risk = campo<HTMLSelectElement>('risk')
 const sector = campo<HTMLSelectElement>('sector')
+const dato = campo<HTMLSelectElement>('dato')
 const reiteradas = campo<HTMLInputElement>('repite')
 
 const ir = () => {
-  const vista = new URL(buscador.action).pathname.split('/')[1] || 'brechas'
+  // La plantilla ya proporciona las claves locales, sin cargar el motor para enviar el formulario.
+  const ca = document.documentElement.lang === 'ca'
+  const clave = (lista: HTMLSelectElement) => lista.selectedOptions[0]?.dataset.clave ?? lista.value
   const partes = [
-    vista,
+    new URL(buscador.action).pathname.slice(0, -1),
     /^20\d\d$/.test(year.value) && year.value,
-    risk.value && 'riesgo-' + risk.value,
-    sector.value && 'sector-' + sector.value,
-    reiteradas.checked && 'reiteradas',
+    risk.value && (ca ? 'risc-' : 'riesgo-') + clave(risk),
+    sector.value && 'sector-' + clave(sector),
+    dato.value && (ca ? 'dada-' : 'dato-') + clave(dato),
+    reiteradas.checked && (ca ? 'reiterades' : 'reiteradas'),
   ]
   const q = buscar.value.trim().slice(0, 100)
   const query = q ? '?q=' + encodeURIComponent(q) : ''
-  location.assign('/' + partes.filter(Boolean).join('/') + '/' + query)
+  location.assign(partes.filter(Boolean).join('/') + '/' + query)
 }
 
 // Al escribir, la lista se filtra aquí mismo con el motor de /brechas/, que se descarga al enfocar el campo.
 type Motor = typeof import('./registro-motor')
 let motor: Promise<Motor> | undefined
 const cargar = () =>
-  (motor ??= import('./registro-motor').catch((error: unknown) => {
+  (motor ??= prepararMotor(import('./registro-motor')).catch((error: unknown) => {
     motor = undefined
     throw error
   }))
@@ -57,8 +63,7 @@ buscar.addEventListener('input', () => {
   precargar()
   espera = setTimeout(filtrarLista, 80)
 })
-// Sin motor no se ha buscado nada y la URL sigue siendo la de la portada.
-window.addEventListener('popstate', () => void motor?.then((m) => m.alVolver()))
+window.addEventListener('popstate', alVolver)
 
 buscador.addEventListener('submit', (event) => {
   event.preventDefault()
@@ -115,7 +120,7 @@ const abrirCajon = (abrir: boolean) => {
   if (abrir) {
     panel.setAttribute('role', 'dialog')
     panel.setAttribute('aria-modal', 'true')
-    panel.setAttribute('aria-label', 'Filtros')
+    panel.setAttribute('aria-label', campo('filtros-titulo').textContent!.trim())
   } else for (const a of ['role', 'aria-modal', 'aria-label']) panel.removeAttribute(a)
   filtrar.setAttribute('aria-expanded', String(abrir))
   if (abrir) sincronizarFichas()
@@ -194,6 +199,8 @@ document.addEventListener('keydown', (event) => {
     buscar.focus()
   }
 })
+
+marcarNuevas(true)
 
 // Carga la interactividad de la gráfica solo cuando el visitante se acerca a «El contexto, en cifras».
 const grafica = document.querySelector('.columnas')

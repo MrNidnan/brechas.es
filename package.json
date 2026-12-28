@@ -13,23 +13,25 @@
     "avisos": "node scripts/avisos.mjs",
     "correo": "node scripts/correo.mjs",
     "informes": "node scripts/informes.mjs",
+    "cve": "node scripts/cve.mjs",
     "muestra": "node scripts/muestra.mjs",
+    "catala": "node scripts/catala.mjs",
     "verificar": "node scripts/verificar.mjs",
-    "e2e": "bun test --isolate",
+    "e2e": "bun e2e/previa.ts",
     "build:ci": "bun run verificar && bun run check && cf build",
     "deploy:ci": "cf deploy --prebuilt"
   },
   "dependencies": {
     "@astrojs/cloudflare": "15.0.0",
     "@cloudflare/vite-plugin": "2.0.3",
-    "astro": "7.5.1"
+    "astro": "7.5.3"
   },
   "devDependencies": {
     "@astrojs/check": "latest",
     "@cloudflare/workers-types": "latest",
     "@napi-rs/canvas": "1.2.1",
     "@types/bun": "^1.5.0",
-    "cf": "1.2.0",
+    "cf": "1.4.0",
     "happy-dom": "21.0.4",
     "typescript": "^6.0.0"
   },
@@ -37,5 +39,10 @@
     "sharp",
     "workerd"
   ],
-  "license": "MIT"
+  "license": "MIT",
+  "overrides": {
+    "css-select": "7.0.0",
+    "css-what": "8.1.0",
+    "domutils": "4.1.2"
+  }
 }

@@ -1,6 +1,11 @@
-// Botones de las fichas, los historiales y las guías: copiar la solicitud y marcar una empresa como propia.
+// Botones de las fichas, los historiales, las guías y «Conectar tu IA»: copiar un texto y marcar una empresa
+// como propia.
 import { guardarMias, leerMias } from './data/mias'
 
+const ca = document.documentElement.lang === 'ca'
+// Con aria-label, un lector de pantalla no se entera de que ha cambiado el texto del botón.
+const estado = document.getElementById('estado')
+let ultimaCopia = 0
 for (const boton of document.querySelectorAll<HTMLButtonElement>('[data-copiar]')) {
   if (!navigator.clipboard) continue
   const inicial = boton.textContent
@@ -8,15 +13,24 @@ for (const boton of document.querySelectorAll<HTMLButtonElement>('[data-copiar]'
   boton.hidden = false
   boton.addEventListener('click', async () => {
     const texto = document.getElementById(boton.dataset.copiar!)!
+    const copia = ++ultimaCopia
+    // Vacía la región para que se anuncie también un segundo mensaje idéntico.
+    if (estado) estado.textContent = ''
     clearTimeout(espera)
     try {
       await navigator.clipboard.writeText(texto.textContent!)
-      boton.textContent = 'Texto copiado'
+      boton.textContent = ca ? 'Text copiat' : 'Texto copiado'
     } catch {
-      texto.closest('details')!.open = true
-      boton.textContent = 'Cópialo a mano'
+      // El prompt y la dirección de «Conectar tu IA» siempre están a la vista.
+      const detalles = texto.closest('details')
+      if (detalles) detalles.open = true
+      boton.textContent = ca ? 'Copia’l a mà' : 'Cópialo a mano'
     }
-    espera = setTimeout(() => (boton.textContent = inicial), 2500)
+    if (estado && copia === ultimaCopia) estado.textContent = boton.textContent
+    espera = setTimeout(() => {
+      boton.textContent = inicial
+      if (estado && copia === ultimaCopia) estado.textContent = ''
+    }, 2500)
   })
 }
 
@@ -27,7 +41,13 @@ if (marcar) {
   const pintar = () => {
     const mia = leerMias().includes(id)
     marcar.setAttribute('aria-pressed', String(mia))
-    marcar.textContent = mia ? 'En mis empresas' : 'Añadir a mis empresas'
+    marcar.textContent = ca
+      ? mia
+        ? 'A les meves empreses'
+        : 'Afegeix a les meves empreses'
+      : mia
+        ? 'En mis empresas'
+        : 'Añadir a mis empresas'
     enlace.hidden = !mia
   }
   marcar.addEventListener('click', () => {

@@ -9,8 +9,8 @@
   text-align: center;
 }
 .medios ul {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
   gap: 16px 24px;
   margin: 28px 0 0;
   padding: 0;
@@ -32,13 +32,21 @@
 .medios a:is(:hover, :focus-visible) img {
   opacity: 1;
 }
+/* Son archivos de un solo color, casi negro: en el tema oscuro se invierten. */
+[data-tema='oscuro'] .medios img {
+  filter: invert(1);
+}
+@media (scripting: none) and (prefers-color-scheme: dark) {
+  .medios img {
+    filter: invert(1);
+  }
+}
 @media (max-width: 760px) {
   .medios {
     margin-top: 64px;
     padding-top: 40px;
   }
   .medios ul {
-    display: grid;
     grid-template-columns: 1fr 1fr;
     margin-top: 16px;
   }

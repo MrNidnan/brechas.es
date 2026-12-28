@@ -2,6 +2,7 @@ declare module 'cloudflare:workers' {
   export const env: {
     DB: import('@cloudflare/workers-types').D1Database
     AVISOS: import('@cloudflare/workers-types').KVNamespace
+    BUSQUEDAS: import('@cloudflare/workers-types').RateLimit
     TURNSTILE?: string
   }
   export const exports: {
@@ -14,17 +15,15 @@ declare module 'cloudflare:workers' {
 declare module 'virtual:aepd-portada' {
   export interface PortadaAepd {
     mes: string
-    mesSolo: string
     year: string
     previo: string
     url: string
     formulario: number
     recibidas: number
-    anteriorMesSolo: string
+    anterior: string
     variacion: number
     totalPrevio: number
     totalActual: number
-    veces: number
     malintencionado: number
     personasUltimo: number
     medios: [string, number][]
@@ -34,11 +33,20 @@ declare module 'virtual:aepd-portada' {
   export const portadaAepd: PortadaAepd
 }
 
+declare module 'virtual:ultima-alta' {
+  /** El `alta` de la última ficha añadida al registro. */
+  const ultimaAlta: number
+  export default ultimaAlta
+}
+
 declare module 'virtual:registro-estatico' {
   export type BrechaEstatica = import('./data/registro').Brecha & {
     sector: string
+    datosOriginales: string
     slug: string
     fechaMs: number
+    /** Orden en que se añadió al registro. */
+    alta: number
     /** Datos que la ficha da por expuestos o posiblemente expuestos. */
     expuestos: import('./data/guias').Dato[]
     /** Días exactos documentados, o null si las fuentes no los dan. */
@@ -51,6 +59,7 @@ declare module 'virtual:registro-estatico' {
     proveedor_anonimo: number
     privacidad: string | null
     sancion: import('./data/registro').Sancion | null
+    certificaciones: import('./data/registro').Certificacion[]
   }
   export type EmpresaEstatica = import('./data/registro').Distintivos & {
     id: string
@@ -81,12 +90,16 @@ declare module 'virtual:registro-estatico' {
       resumen: string,
       extraNorm: string,
       revisar: 0 | 1,
-      /** Letras de los datos expuestos, como «dm». Ver codigoDatos en guias.ts. */
+      /** Letras de los datos expuestos, como «dneo». Ver cruzables en cruce.ts. */
       expuestos: string,
     ][]
   }
+  export function registro(ca: boolean): {
+    brechas: BrechaEstatica[]
+    empresas: EmpresaEstatica[]
+    origenes: Origen[]
+    registroCliente: RegistroCliente
+  }
   export const brechas: BrechaEstatica[]
   export const empresas: EmpresaEstatica[]
-  export const origenes: Origen[]
-  export const registroCliente: RegistroCliente
 }

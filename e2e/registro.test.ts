@@ -1,4 +1,4 @@
-import { beforeAll, expect, test } from 'bun:test'
+import { beforeAll, expect, spyOn, test } from 'bun:test'
 import type { Window } from 'happy-dom'
 import { $, abrir, delServidor, escribir, hasta } from './navegador'
 
@@ -9,10 +9,27 @@ const fichas = (raiz: ParentNode = document) =>
 async function comoElServidor() {
   const servidor = await delServidor(location.pathname + location.search)
   expect($('#titulo').textContent).toBe($('#titulo', servidor).textContent)
+  expect($('#resumen-lista').textContent).toBe($('#resumen-lista', servidor).textContent)
+  expect(document.title).toBe(servidor.title)
+  expect($('#facetas').innerHTML).toBe($('#facetas', servidor).innerHTML)
   expect(fichas()).toEqual(fichas(servidor))
 }
 
 beforeAll(() => abrir('/brechas/'))
+
+// Va la primera porque necesita que el motor no se haya cargado
+test('al volver atrás tras recargar pide la lista de esa URL', async () => {
+  const abrirla = spyOn(location, 'replace').mockImplementation(() => {})
+  history.replaceState(null, '', '/brechas/2025/')
+  history.pushState(null, '', '/brechas/')
+  history.back()
+  await hasta(() => abrirla.mock.calls.length)
+  expect(location.pathname).toBe('/brechas/2025/')
+  history.forward()
+  await hasta(() => location.pathname === '/brechas/')
+  expect(abrirla.mock.calls).toEqual([['/brechas/2025/']])
+  abrirla.mockRestore()
+})
 
 test('la búsqueda filtra sin recargar y deja la URL', async () => {
   const todas = fichas().length
@@ -34,6 +51,17 @@ test('la búsqueda encuentra las palabras en cualquier orden', async () => {
   await comoElServidor()
 })
 
+test('email encuentra lo mismo que correo', async () => {
+  escribir($<HTMLInputElement>('#buscar'), 'correo')
+  await hasta(() => location.search === '?q=correo')
+  const conCorreo = fichas()
+  expect(conCorreo.length).toBeGreaterThan(0)
+  escribir($<HTMLInputElement>('#buscar'), 'email')
+  await hasta(() => location.search === '?q=email')
+  expect(fichas()).toEqual(conCorreo)
+  await comoElServidor()
+})
+
 test('los filtros llevan a su URL canónica', async () => {
   $('#borrar').click()
   await hasta(() => !location.search)
@@ -49,39 +77,83 @@ test('los filtros llevan a su URL canónica', async () => {
   await comoElServidor()
 })
 
-test('cada orden de las dos listas da lo mismo que el servidor', async () => {
+test('el filtro por tipo de dato coincide con el servidor', async () => {
+  $('#limpiar').click()
+  await hasta(() => location.pathname + location.search === '/brechas/')
+  $<HTMLSelectElement>('#dato').value = 'dni-o-pasaporte'
+  $('#filtros').dispatchEvent(new Event('change', { bubbles: true }))
+  await hasta(() => location.pathname === '/brechas/dato-dni-o-pasaporte/')
+  expect(fichas().length).toBeGreaterThan(0)
+  await comoElServidor()
+
+  $<HTMLSelectElement>('#dato').value = 'salud'
+  $('#filtros').dispatchEvent(new Event('change', { bubbles: true }))
+  await hasta(() => location.pathname === '/brechas/dato-salud/')
+  expect(fichas().length).toBeGreaterThan(0)
+  await comoElServidor()
+})
+
+test('al cambiar de pestaña, «Explora el registro» enlaza a las listas de esa vista', async () => {
   $('#limpiar').click()
   await hasta(() => location.pathname === '/brechas/')
-  for (const vista of ['brechas', 'empresas']) {
-    if (vista === 'empresas') {
-      $('#vistas a[href^="/empresas/"]').click()
-      await hasta(() => location.pathname === '/empresas/')
-      expect(location.search).toBe('')
+  for (const vista of ['instituciones', 'empresas', 'brechas']) {
+    $(`#vistas a[href="/${vista}/"]`).click()
+    await hasta(() => location.pathname === `/${vista}/`)
+    expect($('#facetas a').getAttribute('href')).toStartWith(`/${vista}/`)
+    await comoElServidor()
+  }
+})
+
+test('cada orden de las tres listas da lo mismo que el servidor', async () => {
+  const columnas = () => [...document.querySelectorAll<HTMLAnchorElement>('#resultados .orden')]
+  for (const vista of ['brechas', 'empresas', 'instituciones']) {
+    if (vista !== 'brechas') {
+      $(`#vistas a[href^="/${vista}/"]`).click()
+      await hasta(() => location.pathname === `/${vista}/`)
     }
     const porDefecto = fichas()
     const vistos = new Set<string>()
-    const columnas = document.querySelectorAll('#resultados .orden').length
-    expect(columnas).toBe(3)
-    for (let i = 0; i < columnas; i++)
-      // La segunda pulsación invierte el sentido.
-      for (let vez = 0; vez < 2; vez++) {
-        const enlace = document.querySelectorAll<HTMLAnchorElement>('#resultados .orden')[i]
-        const destino = new URL(enlace.href)
-        enlace.click()
-        await hasta(() => location.search === destino.search)
-        await hasta(() => document.querySelectorAll('#resultados .orden')[i].matches('.activo'))
-        expect(fichas().toSorted()).toEqual(porDefecto.toSorted())
-        vistos.add(location.search)
-        await comoElServidor()
-      }
+    expect(columnas()).toHaveLength(3)
+    // La segunda pulsación invierte el sentido. La última columna deja un orden válido en la siguiente lista.
+    for (const i of [0, 0, 1, 1, 2, 2]) {
+      const destino = new URL(columnas()[i].href)
+      columnas()[i].click()
+      await hasta(() => location.search === destino.search)
+      expect(columnas()[i].matches('.activo')).toBe(true)
+      expect(fichas().toSorted()).toEqual(porDefecto.toSorted())
+      vistos.add(location.search)
+      await comoElServidor()
+      const servidor = await delServidor(location.pathname + location.search)
+      expect($('#resultados .head').innerHTML).toBe($('#resultados .head', servidor).innerHTML)
+    }
     expect(vistos.size).toBe(6)
   }
   $('#vistas a[href^="/brechas/"]').click()
-  await hasta(() => location.pathname === '/brechas/' && !location.search)
+  await hasta(() => location.pathname === '/brechas/')
+})
+
+test('al ordenar o cambiar de pestaña con el teclado, el foco sigue en el mismo enlace', async () => {
+  for (const [grupo, i] of [
+    ['#resultados .orden', 1],
+    ['#vistas a', 1],
+    ['#resultados .orden', 1],
+  ] as const) {
+    const enlace = () => document.querySelectorAll<HTMLAnchorElement>(grupo)[i]
+    const pulsado = enlace()
+    pulsado.focus()
+    pulsado.click()
+    await hasta(() => !pulsado.isConnected && document.activeElement === enlace())
+  }
+  expect(document.activeElement!.getAttribute('aria-label')).toBe(
+    'Brechas, de más a menos. Cambiar orden',
+  )
+  $('#vistas a[href^="/brechas/"]').click()
+  await hasta(() => location.pathname === '/brechas/')
 })
 
 test('sin resultados propone la empresa parecida', async () => {
   $('#limpiar').click()
+  await hasta(() => location.pathname + location.search === '/brechas/')
   escribir($<HTMLInputElement>('#buscar'), 'iberdola')
   const sugerencia = await hasta(() => document.querySelector('#empty .sugerencia a'))
   expect(sugerencia.getAttribute('href')).toBe('/empresa/iberdrola/')

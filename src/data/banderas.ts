@@ -20,6 +20,13 @@ const cruz = (color: string, brazos: string): Trazo[] => [
 
 export const banderas: Record<string, Trazo[]> = {
   Alemania: filas('#000', '#d00', '#fc0'),
+  Argentina: [
+    ...filas('#74acdf', '#fff', '#74acdf'),
+    [
+      '#f6b40e',
+      'M9 4.2L9.4 5L10.3 4.7L10 5.6L10.8 6L10 6.4L10.3 7.3L9.4 7L9 7.8L8.6 7L7.7 7.3L8 6.4L7.2 6L8 5.6L7.7 4.7L8.6 5z',
+    ],
+  ],
   Austria: filas('#c8102e', '#fff', '#c8102e'),
   Bélgica: columnas('#000', '#fd2', '#e34'),
   Bulgaria: filas('#fff', '#096', '#d21'),
@@ -69,6 +76,11 @@ export const banderas: Record<string, Trazo[]> = {
   Lituania: filas('#fb1', '#064', '#c22'),
   Luxemburgo: filas('#e34', '#fff', '#0ae'),
   Malta: [...columnas('#fff', '#c12'), ['#999', 'M3 1h1v1h1v1H4v1H3V3H2V2h1z']],
+  México: [
+    ...columnas('#064', '#fff', '#c12'),
+    ['#8a5a2b', 'M9 3.6q2 .5 1.7 2.6L9.6 7.6 7.6 6.8 8 4.9z'],
+    ['#3a8a4a', 'M6.9 7q2.1 2.6 4.2 0l.4.7q-2.5 2.8-5 0z'],
+  ],
   'Países Bajos': filas('#a12', '#fff', '#248'),
   Polonia: filas('#fff', '#d13'),
   Portugal: [
@@ -78,7 +90,19 @@ export const banderas: Record<string, Trazo[]> = {
     ['#d11', 'M5.5 4.5h3v2q0 1-1.5 1.5-1.5-.5-1.5-1.5z'],
     ['#fff', 'M6.3 5.2h1.4v1.3l-.7.6-.7-.6z'],
   ],
+  Uruguay: [
+    ['#fff', fondo],
+    ['#0038a8', 'M7 1.33h11v1.34H7zM7 4h11v1.33H7zM0 6.67h18V8H0zM0 9.33h18v1.34H0z'],
+    [
+      '#fcb813',
+      'M3.5.9l.6 1.2 1.3-.4-.4 1.3 1.2.6-1.2.6.4 1.3-1.3-.4-.6 1.2-.6-1.2-1.3.4L2 4.2.8 3.6 2 3l-.4-1.3 1.3.4z',
+    ],
+  ],
   'República Checa': [...filas('#fff', '#d12'), ['#148', 'M0 0l9 6-9 6z']],
   Rumanía: columnas('#028', '#fd1', '#c12'),
   Suecia: cruz('#06a', '#fc0'),
+  Suiza: [
+    ['#d52b1e', fondo],
+    ['#fff', 'M8 2h2v3h3v2h-3v3H8V7H5V5h3z'],
+  ],
 }

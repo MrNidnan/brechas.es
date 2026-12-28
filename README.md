@@ -4,17 +4,19 @@
 
 Registro público de brechas de seguridad y exposición de datos personales en España. Cada ficha recoge la empresa, la fecha, los datos afectados, el nivel de riesgo y las fuentes públicas del caso.
 
-[Web](https://brechas.es) · [Manifiesto](https://brechas.es/manifiesto/) · [Avisar en privado](https://brechas.es/avisar/)
+[Castellano](https://brechas.es) · [Català](https://brechas.es/ca/) · [Manifiesto](https://brechas.es/manifiesto/) · [Avisar en privado](https://brechas.es/avisar/)
 
 ## Qué incluye
 
-- **Registro:** brechas y empresas con buscador y filtros por año y riesgo. Los [criterios](https://brechas.es/criterios/) explican cómo se verifican los casos.
+- **Registro:** brechas, empresas e instituciones con buscador y filtros por año, riesgo, sector, tipo de dato y entidades con más de una brecha. Los [criterios](https://brechas.es/criterios/) explican cómo se verifican los casos.
 - **Estadísticas:** los informes mensuales de la Agencia Española de Protección de Datos (AEPD), con descarga en CSV y JSON.
+- **Telegram:** el canal [@brechas_es](https://t.me/brechas_es) avisa de las nuevas brechas.
+- **RSS** en [castellano](https://brechas.es/rss.xml) y [catalán](https://brechas.es/ca/rss.xml) para seguir las nuevas fichas desde un lector.
 - **Avisos privados:** un formulario que cifra el mensaje en el navegador y funciona sin nombre ni correo.
 
 ## MCP
 
-La herramienta `search_breaches` permite consultar el registro público de brechas.es. Busca por empresa u organismo, fecha del aviso, nivel de riesgo o datos afectados y devuelve las fichas con sus fuentes.
+La herramienta `search_breaches` permite consultar el registro público de brechas.es. Busca por empresa u organismo, fecha del aviso, nivel de riesgo, tipo de dato expuesto o texto de los datos afectados. Si preguntas por una entidad concreta, devuelve sus fichas completas con las fuentes. En el resto de búsquedas da un resumen y el enlace a cada ficha. Es para consultar, no para copiar el registro: admite 100 búsquedas al día por IP. En [brechas.es/conectar](https://brechas.es/conectar/) están los pasos para Claude, ChatGPT y otros programas.
 
 ### Codex
 

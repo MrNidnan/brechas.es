@@ -1,18 +1,17 @@
 ---
 import Listado from '../../components/Listado.astro'
-import { contarFilas, existeSector } from '../../data/consultas'
-import { esCanonica, leer, paginasDe, ruta } from '../../data/filtros'
+import { existeSector } from '../../data/consultas'
+import { esCanonica, leer, ruta } from '../../data/filtros'
+import { esCa, sinIdioma } from '../../data/idioma'
+import { renderParcial } from '../../data/parcial'
 
 export const prerender = false
 
-const filtros = leer('empresas', Astro.params.filtros, Astro.url.searchParams)
+const filtros = leer(sinIdioma(Astro.url.pathname).split('/').slice(2).join('/'), Astro.url.searchParams, 'empresas')
 if (!filtros || !(await existeSector(filtros.sector))) return new Response(null, { status: 404 })
-if (!esCanonica(Astro.url, 'empresas', filtros)) return Astro.redirect(ruta('empresas', filtros), 301)
-if (filtros.pagina) {
-  // Al quitarse fichas o cambiar los filtros, una página puede dejar de existir.
-  const ultima = paginasDe('empresas', await contarFilas('empresas', filtros))
-  if (filtros.pagina > ultima) return Astro.redirect(ruta('empresas', { ...filtros, pagina: ultima }), 302)
-}
+if (!esCanonica(Astro.url, 'empresas', filtros)) return Astro.redirect(ruta('empresas', filtros, esCa(Astro.url.pathname)), 301)
+if (Astro.request.headers.get('X-Parcial') === '1')
+  return renderParcial('empresas', filtros, Astro.url, Astro.site!)
 ---
 
 <Listado vista="empresas" {filtros} />

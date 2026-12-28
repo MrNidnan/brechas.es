@@ -1,20 +1,15 @@
-import { completarBrecha, leerDetalles, leerIndice, type Entrada } from './almacen'
+import { completarBrecha, leerDetalles, leerIndice, type Entrada, type Indice } from './almacen'
+import { categoriaPorClave, expone } from './categorias'
+import { columnasBrechas, columnasEntidades, ordenar } from './columnas'
 import { contiene, normalizar, palabras } from './busqueda'
-import { claveSector, type Filtros, type Vista } from './filtros'
-import { graves, type Brecha, type Empresa, type Resumen } from './registro'
-
-export async function totales() {
-  return (await leerIndice()).totales
-}
-
-export async function ultimas(cantidad: number): Promise<Resumen[]> {
-  return (await leerIndice()).brechas.slice(0, cantidad)
-}
+import { filasBrechas, filasEmpresas, gruposExplorar } from './filas'
+import { sinResultados } from './sin-resultados'
+import { claveSector, contar, esInstitucion, textosListado, type Filtros, type Vista } from './filtros'
+import { graves, type Brecha, type Resumen } from './registro'
 
 /** Las de mayor riesgo del último mes. Con el mismo riesgo, primero la más reciente. */
-export async function masGraves(): Promise<Resumen[]> {
+export function masGraves(brechas: Entrada[]): Resumen[] {
   const desde = new Date(Date.now() - graves.dias * 864e5).toISOString().slice(0, 10)
-  const { brechas } = await leerIndice()
   const [primero, segundo] = graves.riesgos
   const mayores: Entrada[] = []
   const siguientes: Entrada[] = []
@@ -35,18 +30,22 @@ export async function recientesPorRevision(cantidad: number): Promise<Entrada[]>
   return (await leerIndice()).porRevision().slice(0, cantidad)
 }
 
-export async function anios() {
-  return (await leerIndice()).anios()
-}
+const gruposPorIndice = new WeakMap<Indice, Map<Vista, string>>()
 
-/** Nombres de los sectores del registro, por orden alfabético. */
-export async function sectores() {
-  return (await leerIndice()).sectores()
+export function facetas(idx: Indice, vista: Vista, ca = false) {
+  let vistas = gruposPorIndice.get(idx)
+  if (!vistas) gruposPorIndice.set(idx, (vistas = new Map()))
+  let grupos = vistas.get(vista)
+  if (!grupos) {
+    grupos = gruposExplorar(vista, idx.sectores(), (filtros) => filtrarEn(idx, filtros), ca)
+    vistas.set(vista, grupos)
+  }
+  return grupos
 }
 
 /** Una URL con un sector que no existe debe dar 404. */
 export async function existeSector(clave?: string) {
-  return !clave || (await sectores()).some((s) => claveSector(s) === clave)
+  return !clave || (await leerIndice()).sectores().some((s) => claveSector(s) === clave)
 }
 
 // Los textos normalizados solo se calculan una vez por ficha: cada pulsación del buscador los recorre.
@@ -60,41 +59,72 @@ function textoDe(b: Entrada) {
   return texto
 }
 
-/** De la más reciente a la más antigua. El orden y la página los pone la lista. */
-export async function filtrar({
-  anio,
-  riesgo,
-  sector: clave,
-  reiteradas,
-  q,
-}: Filtros): Promise<Entrada[]> {
-  const idx = await leerIndice()
+/** Del aviso más reciente al más antiguo. El orden lo pone la lista. */
+function filtrarEn(
+  idx: Indice,
+  { anio, riesgo, sector: clave, dato, reiteradas, q }: Filtros,
+): Entrada[] {
   const buscadas = palabras(q)
+  const encaja = contiene(buscadas)
   const sector = clave && idx.sectores().find((s) => claveSector(s) === clave)
+  const categoria = categoriaPorClave(dato)
   if (clave && !sector) return []
+  if (dato && !categoria) return []
   const origen = anio ? (idx.porAnio().get(anio) ?? []) : idx.brechas
-  if (!riesgo && !sector && !reiteradas && !buscadas.length) return origen
+  if (!riesgo && !sector && !categoria && !reiteradas && !buscadas.length) return origen
 
   const repetidas = reiteradas ? idx.reiteradas() : undefined
   return origen.filter(
     (b) =>
       (!riesgo || b.riesgo === riesgo) &&
       (!sector || idx.entidades.get(b.empresa)!.sector === sector) &&
+      (!categoria || expone(b.letras, categoria)) &&
       (!repetidas || repetidas.has(b.empresa)) &&
-      contiene(textoDe(b), buscadas),
+      (!buscadas.length || encaja(textoDe(b))),
   )
 }
 
-/** Filas que tiene la lista de una vista en todas sus páginas. */
-export async function contarFilas(vista: Vista, filtros: Filtros) {
-  const brechas = await filtrar(filtros)
-  return vista === 'empresas' ? new Set(brechas.map((b) => b.empresa)).size : brechas.length
-}
-
-/** Empresas con su recuento completo, también cuando la lista está filtrada. */
-export async function empresas(ids?: Set<string>): Promise<Empresa[]> {
-  const ordenadas = (await leerIndice()).empresasOrdenadas()
-  return ids ? ordenadas.filter((e) => ids.has(e.id)) : ordenadas
+// Las respuestas completas y parciales comparten las mismas filas y recuentos.
+export async function listado(vista: Vista, filtros: Filtros, ca = false) {
+  const indice = await leerIndice(ca)
+  const brechas = filtrarEn(indice, filtros)
+  const listaSectores = indice.sectores()
+  const recuento = contar(brechas)
+  const textos = textosListado(vista, filtros, listaSectores, recuento, ca)
+  let enlaces: string[] = []
+  let resultados: string
+  if (!recuento[vista]) {
+    const todas = indice.empresasOrdenadas()
+    const sinFiltros =
+      filtros.q &&
+      (filtros.anio || filtros.riesgo || filtros.sector || filtros.dato || filtros.reiteradas)
+        ? filtrarEn(indice, { q: filtros.q }).length
+        : brechas.length
+    resultados = sinResultados(vista, filtros, todas, sinFiltros, recuento, ca)
+  } else if (vista === 'brechas') {
+    const filas = ordenar(columnasBrechas, brechas, filtros.orden, ca)
+    enlaces = filas.map((b) => `/brecha/${b.slug}/`)
+    resultados = filasBrechas(filas, filtros, 6, ca)
+  } else {
+    const ids = new Set(brechas.map((b) => b.empresa))
+    const encontradas = indice
+      .empresasOrdenadas()
+      .filter((e) => ids.has(e.id) && esInstitucion(e) === (vista === 'instituciones'))
+    const filas = ordenar(columnasEntidades, encontradas, filtros.orden, ca)
+    enlaces = filas.map((e) => `/empresa/${e.id}/`)
+    resultados = filasEmpresas(filas, vista, filtros, ca)
+  }
+  return {
+    ...textos,
+    indice,
+    brechas,
+    /** Las fichas de la lista, en su orden. */
+    enlaces,
+    recuento,
+    sectores: listaSectores,
+    resultados,
+    noindex: !!filtros.q || !recuento[vista],
+  }
 }
 
 export async function ficha(id: string) {

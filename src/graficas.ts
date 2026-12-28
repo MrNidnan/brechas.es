@@ -1,4 +1,5 @@
-const formatoMes = new Intl.DateTimeFormat('es-ES', {
+const ca = document.documentElement.lang === 'ca'
+const formatoMes = new Intl.DateTimeFormat(ca ? 'ca-ES' : 'es-ES', {
   timeZone: 'UTC',
   month: 'long',
   year: 'numeric',
@@ -17,6 +18,7 @@ export function iniciarGraficas() {
   for (const grafica of document.querySelectorAll<HTMLElement>('.columnas')) {
     const columnas = [...grafica.querySelectorAll<SVGRectElement>('rect')]
     const unidad = grafica.dataset.u!
+    const huecos = Number(grafica.dataset.huecos)
     const lectura = grafica.querySelector('output')!
     const valor = document.createElement('strong')
     const mes = document.createElement('span')
@@ -44,14 +46,15 @@ export function iniciarGraficas() {
       valor.textContent = `${columna.dataset.v!} ${unidad}`
       mes.textContent = nombreMes(columna.dataset.m!)
       const anchoLectura = lectura.offsetWidth
-      const centro = ((activa + 0.5) / columnas.length) * anchoGrafica
+      const centro = ((activa + 0.5) / huecos) * anchoGrafica
       const x = Math.max(0, Math.min(anchoGrafica - anchoLectura, centro - anchoLectura / 2))
       lectura.style.transform = `translateX(${Math.round(x)}px)`
     }
     const acotar = (i: number) => Math.max(0, Math.min(columnas.length - 1, i))
     const seguir = (event: PointerEvent) => {
       if (!anchoGrafica) medir()
-      mostrar(acotar(Math.floor(((event.clientX - izquierdaGrafica) / anchoGrafica) * columnas.length)))
+      const i = Math.floor(((event.clientX - izquierdaGrafica) / anchoGrafica) * huecos)
+      mostrar(i < columnas.length ? acotar(i) : -1)
     }
     grafica.addEventListener('pointerenter', medir, { passive: true })
     grafica.addEventListener('pointermove', seguir, { passive: true })
@@ -127,7 +130,13 @@ export function iniciarMapa() {
       region.classList.add('activa')
       filas.get(nombre)?.classList.add('activa')
       const n = Number(region.dataset.n ?? 0)
-      const unidad = n === 1 ? 'notificación' : 'notificaciones'
+      const unidad = ca
+        ? n === 1
+          ? 'notificació'
+          : 'notificacions'
+        : n === 1
+          ? 'notificación'
+          : 'notificaciones'
       titulo.textContent = nombre
       detalle.textContent = `${region.dataset.v!} ${unidad} · ${region.dataset.p!}`
 

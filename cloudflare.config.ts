@@ -9,12 +9,17 @@ export default defineConfig({
     domains: config.zona ? ['brechas.es'] : [],
     workersDev: config.workersDevTemporal === true,
     previewUrls: false,
-    observability: { enabled: false },
+    observability: {
+      // Las búsquedas van en ?q= y no deben quedar en los logs.
+      redactQueryString: true,
+      logs: { enabled: true, invocationLogs: true, persist: true },
+    },
     assets: { runWorkerFirst: ['/api/*', '/mcp', '/mcp/'] },
     env: {
       ASSETS: bindings.assets(),
       DB: bindings.d1({ id: config.baseDatos }),
       AVISOS: bindings.kv({ id: config.namespace }),
+      BUSQUEDAS: bindings.rateLimit({ namespace: '20261224', simple: { limit: 120, period: 60 } }),
       TURNSTILE: bindings.secret(),
     },
     exports: { Limite: exports.durableObject({ storage: 'sqlite' }) },

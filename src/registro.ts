@@ -1,5 +1,7 @@
+import { alVolver, marcarNuevas, prepararMotor } from './cargar-motor'
+
 // Shell mínimo de /brechas/ y /empresas/ (~1 KB): el motor de búsqueda y el índice JSON
-// solo se descargan si el visitante enfoca el buscador o interactúa con filtros, pestañas, orden o páginas.
+// solo se descargan si el visitante enfoca el buscador o interactúa con filtros, pestañas u orden.
 const buscador = document.querySelector<HTMLFormElement>('#buscador')!
 const campo = <T extends HTMLElement>(id: string) => buscador.querySelector<T>('#' + id)!
 const buscar = campo<HTMLInputElement>('buscar')
@@ -11,11 +13,12 @@ const reiteradas = campo<HTMLInputElement>('repite')
 type Motor = typeof import('./registro-motor')
 let motor: Promise<Motor> | undefined
 const cargar = () =>
-  (motor ??= import('./registro-motor').catch((error: unknown) => {
+  (motor ??= prepararMotor(import('./registro-motor')).catch((error: unknown) => {
     motor = undefined
     throw error
   }))
 const precargar = () => void cargar().catch(() => {})
+marcarNuevas()
 
 // Cada despliegue borra los archivos del anterior. Una página abierta antes pide un motor que ya no
 // existe: entonces busca en el servidor, que redirige a la URL canónica y responde con la versión nueva.
@@ -96,7 +99,7 @@ const abrirCajon = (abrir: boolean) => {
   if (abrir) {
     panel.setAttribute('role', 'dialog')
     panel.setAttribute('aria-modal', 'true')
-    panel.setAttribute('aria-label', 'Filtros')
+    panel.setAttribute('aria-label', campo('filtros-titulo').textContent!.trim())
   } else for (const a of ['role', 'aria-modal', 'aria-label']) panel.removeAttribute(a)
   filtrar.setAttribute('aria-expanded', String(abrir))
   if (abrir) sincronizarFichas()
@@ -164,14 +167,7 @@ panel.addEventListener('keydown', (event) => {
   cabecera.addEventListener('pointercancel', soltar)
 }
 
-const irAlTitulo = (behavior: ScrollBehavior) => {
-  const titulo = document.getElementById('titulo')!
-  titulo.scrollIntoView({ behavior, block: 'start' })
-  titulo.tabIndex = -1
-  titulo.focus({ preventScroll: true })
-}
-
-// Cambiar de pestaña (Brechas ↔ Empresas), orden o página en cliente sin tocar el Worker.
+// Cambiar de pestaña (Brechas ↔ Empresas) u orden en cliente sin tocar el Worker.
 document.addEventListener('click', (event) => {
   if (
     event.defaultPrevented ||
@@ -183,18 +179,19 @@ document.addEventListener('click', (event) => {
   )
     return
   if (!(event.target instanceof Element)) return
-  const enlace = event.target.closest<HTMLAnchorElement>('#vistas a, .orden, .paginador a')
+  const enlace = event.target.closest<HTMLAnchorElement>('#vistas a, .orden')
   if (!enlace) return
   event.preventDefault()
-  const paginando = !!enlace.closest('.paginador')
-  const columna = [...document.querySelectorAll('.orden')].indexOf(enlace)
+  const grupo = enlace.matches('.orden') ? '.orden' : '#vistas a'
+  const posicion = [...document.querySelectorAll(grupo)].indexOf(enlace)
+  const enfocado = document.activeElement === enlace
   usar(
     async (m) => {
       await m.navegarEnlace(enlace.href)
-      if (paginando) irAlTitulo('auto')
-      // La lista se reescribe entera: el foco vuelve a la misma columna, cuya etiqueta dice el nuevo orden.
-      else if (columna >= 0)
-        document.querySelectorAll<HTMLElement>('.orden')[columna]?.focus({ preventScroll: true })
+      // Las pestañas y la lista se reescriben enteras: el foco vuelve al mismo enlace, que ya dice el
+      // orden nuevo, salvo que mientras tanto se haya ido a otro sitio.
+      if (enfocado && !enlace.isConnected && document.activeElement === document.body)
+        document.querySelectorAll<HTMLElement>(grupo)[posicion]?.focus({ preventScroll: true })
     },
     () => location.assign(enlace.href),
   )
@@ -202,15 +199,10 @@ document.addEventListener('click', (event) => {
 
 // Con el cajón abierto, cada ficha pulsada deja una entrada en el historial: al volver, las fichas
 // han de marcar lo que alVolver ha puesto en los desplegables.
-window.addEventListener('popstate', () =>
-  usar(
-    (m) => {
-      m.alVolver()
-      if (panel.classList.contains('abierto')) sincronizarFichas()
-    },
-    () => location.reload(),
-  ),
-)
+window.addEventListener('popstate', () => {
+  alVolver()
+  if (panel.classList.contains('abierto')) sincronizarFichas()
+})
 
 document.addEventListener('keydown', (event) => {
   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing)
@@ -237,8 +229,11 @@ if (boton && ancla) {
     { rootMargin: '200% 0px 0px 0px' },
   ).observe(ancla)
   boton.addEventListener('click', () => {
+    const titulo = document.getElementById('titulo')!
     const suave = !matchMedia('(prefers-reduced-motion: reduce)').matches
-    irAlTitulo(suave ? 'smooth' : 'auto')
+    titulo.scrollIntoView({ behavior: suave ? 'smooth' : 'auto', block: 'start' })
+    titulo.tabIndex = -1
+    titulo.focus({ preventScroll: true })
   })
 }
 

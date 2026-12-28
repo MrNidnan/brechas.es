@@ -4,11 +4,13 @@ import { ejecutarCf } from './cf.mjs'
 import { config, conCuenta } from './config.mjs'
 
 const consultas = [
-  'SELECT b.*, e.nombre FROM brechas b JOIN empresas e ON e.id = b.empresa ORDER BY b.fecha DESC, b.rowid DESC',
+  'SELECT b.*, b.rowid AS alta, e.nombre FROM brechas b JOIN empresas e ON e.id = b.empresa ORDER BY b.fecha DESC, b.rowid DESC',
   'SELECT id, nombre, sector, ibex35, gran_empresa, publica, participacion_publica, privacidad FROM empresas ORDER BY id',
   'SELECT empresa, fecha, titulo, url FROM fuentes ORDER BY empresa, fecha, orden',
   'SELECT id, nombre, descripcion FROM origenes ORDER BY id',
   'SELECT * FROM sanciones ORDER BY fecha DESC, empresa',
+  'SELECT * FROM certificaciones ORDER BY empresa, fecha, norma',
+  'SELECT original, ca FROM traducciones',
 ]
 
 /** Aplica en memoria los archivos SQL de una carpeta, en orden. Quien la abre la cierra. */
@@ -49,11 +51,18 @@ let avisado = false
 // Sin ninguna de las dos, o con REGISTRO=muestra, se usa la selección de fichas de `muestra/`.
 export function leerRegistro() {
   const muestra = process.env.REGISTRO === 'muestra' || (!existsSync('migrations') && !conCuenta)
-  const [brechas, empresas, fuentes, origenes, sanciones] = muestra
+  const [brechas, empresas, fuentes, origenes, sanciones, certificaciones, traducciones] = muestra
     ? leerMigraciones('muestra')
     : existsSync('migrations')
       ? leerMigraciones('migrations')
       : leerD1()
+  // Estas claves se usan también como rutas al escribir páginas, tarjetas y miniaturas en disco.
+  for (const { id } of empresas)
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(id)) throw new Error('Identificador de empresa no válido')
+  for (const { empresa, fecha } of brechas)
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(empresa) || !/^\d{4}-\d{2}-\d{2}$/.test(fecha))
+      throw new Error('Identificador de brecha no válido')
+
   if (muestra && !avisado) {
     avisado = true
     console.warn(`Registro de muestra: ${brechas.length} fichas de ${empresas.length} entidades`)
@@ -64,6 +73,8 @@ export function leerRegistro() {
     fuentes,
     origenes,
     sanciones,
+    certificaciones,
+    traducciones: new Map(traducciones.map(({ original, ca }) => [original, ca])),
     historial: Map.groupBy(brechas, (b) => b.empresa),
   }
 }

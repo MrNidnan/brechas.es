@@ -1,16 +1,39 @@
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { globSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { estilos } from './scripts/estilos.mjs'
+import { traducirRegistro } from './scripts/traducciones.mjs'
 import { leerRegistro } from './scripts/registro.mjs'
 import { defineConfig, passthroughImageService } from 'astro/config'
 import cloudflare from '@astrojs/cloudflare'
+import { codigoTema } from './src/data/tema.ts'
 import { codigoTransiciones } from './src/data/transiciones.ts'
 import { normalizar } from './src/data/busqueda.ts'
-import { codigoDatos, leerDatos } from './src/data/guias.ts'
+import { detallar } from './src/data/detalle.ts'
+import { leerDatos } from './src/data/guias.ts'
+import { rutaMosaico } from './src/data/mosaico.ts'
+import { enCa } from './src/data/idioma.ts'
 import { riesgos } from './src/data/registro.ts'
 
-const hashTransiciones = 'sha256-' + createHash('sha256').update(codigoTransiciones).digest('base64')
+const hash = (codigo) => 'sha256-' + createHash('sha256').update(codigo).digest('base64')
+const versionBuild = Date.now().toString(36)
+
+// Una sola lectura de las migraciones o de D1 para las páginas, el índice, los logos y las tarjetas.
+let registro
+const registroDelBuild = () => (registro ??= leerRegistro())
+
+// El navegador sabe así si hay fichas nuevas desde la última visita sin descargar nada.
+function ultimaAltaPlugin() {
+  const id = 'virtual:ultima-alta'
+  return {
+    name: 'ultima-alta',
+    resolveId: (origen) => (origen === id ? '\0' + id : undefined),
+    load(origen) {
+      if (origen !== '\0' + id) return
+      return `export default ${Math.max(...registroDelBuild().brechas.map((b) => b.alta))}`
+    },
+  }
+}
 
 // Expone el registro en compilación solo para páginas prerenderizadas (fichas, empresas, sitemap, RSS y
 // el índice estático del buscador): 0 bytes añadidos al Worker en runtime.
@@ -26,78 +49,90 @@ function registroEstaticoPlugin() {
     load(origen) {
       if (origen !== resuelto) return
       if (!cache) {
-        const {
-          brechas: brechasRaw,
-          empresas: empresasRaw,
-          fuentes: fuentesRaw,
-          origenes,
-          sanciones,
-        } = leerRegistro()
-        const sancionPorSlug = new Map(sanciones.map((s) => [s.empresa + '-' + s.fecha, s]))
-        const entidades = new Map(empresasRaw.map((e) => [e.id, e]))
-        const fuentesPorSlug = new Map()
-        for (const f of fuentesRaw) {
-          const k = f.empresa + '-' + f.fecha
-          let lista = fuentesPorSlug.get(k)
-          if (!lista) fuentesPorSlug.set(k, (lista = []))
-          lista.push([f.titulo, f.url])
-        }
-        const brechas = brechasRaw.map((b) => {
-          const e = entidades.get(b.empresa)
-          const s = b.empresa + '-' + b.fecha
-          return {
-            empresa: b.empresa,
-            nombre: e.nombre,
-            sector: e.sector,
-            ibex35: e.ibex35,
-            gran_empresa: e.gran_empresa,
-            publica: e.publica,
-            participacion_publica: e.participacion_publica,
-            fecha: b.fecha,
-            fechaMs: Date.parse(b.fecha),
-            riesgo: b.riesgo,
-            resumen: b.resumen,
-            titulo: b.titulo,
-            hechos: b.hechos,
-            datos: b.datos,
-            respuesta: b.respuesta,
-            consejo: b.consejo,
-            revision: b.revision,
-            revisar: b.revisar,
-            expuestos: leerDatos(b.expuestos),
-            incidente: b.incidente,
-            deteccion: b.deteccion,
-            aviso: b.aviso ?? b.fecha,
-            origen: b.origen,
-            proveedor_anonimo: b.proveedor_anonimo,
-            privacidad: e.privacidad,
-            sancion: sancionPorSlug.get(s) ?? null,
-            slug: s,
-            fuentes: fuentesPorSlug.get(s) ?? [],
+        const preparar = (registro) => {
+          const {
+            brechas: brechasRaw,
+            empresas: empresasRaw,
+            fuentes: fuentesRaw,
+            origenes,
+            sanciones,
+            certificaciones,
+          } = registro
+          const sancionPorSlug = new Map(sanciones.map((s) => [s.empresa + '-' + s.fecha, s]))
+          const certificacionesPorSlug = Map.groupBy(certificaciones, (c) => c.empresa + '-' + c.fecha)
+          const entidades = new Map(empresasRaw.map((e) => [e.id, e]))
+          const fuentesPorSlug = new Map()
+          for (const f of fuentesRaw) {
+            const k = f.empresa + '-' + f.fecha
+            let lista = fuentesPorSlug.get(k)
+            if (!lista) fuentesPorSlug.set(k, (lista = []))
+            lista.push([f.titulo, f.url])
           }
-        })
-        const indiceEmpresa = new Map(empresasRaw.map((e, i) => [e.id, i]))
-        const registroCliente = {
-          e: empresasRaw.map((e) => [
-            e.id,
-            e.nombre,
-            e.ibex35,
-            e.gran_empresa,
-            e.publica,
-            e.participacion_publica,
-            e.sector,
-          ]),
-          b: brechas.map((b) => [
-            indiceEmpresa.get(b.empresa),
-            b.fecha,
-            riesgos.indexOf(b.riesgo),
-            b.resumen,
-            normalizar(b.datos + ' ' + b.titulo),
-            b.revisar ? 1 : 0,
-            codigoDatos(b.expuestos),
-          ]),
+          const brechas = brechasRaw.map((b, i) => {
+            const e = entidades.get(b.empresa)
+            const s = b.empresa + '-' + b.fecha
+            return {
+              empresa: b.empresa,
+              nombre: e.nombre,
+              sector: e.sector,
+              ibex35: e.ibex35,
+              gran_empresa: e.gran_empresa,
+              publica: e.publica,
+              participacion_publica: e.participacion_publica,
+              fecha: b.fecha,
+              fechaMs: Date.parse(b.fecha),
+              alta: b.alta,
+              riesgo: b.riesgo,
+              resumen: b.resumen,
+              titulo: b.titulo,
+              hechos: b.hechos,
+              datos: b.datos,
+              datosOriginales: registroDelBuild().brechas[i].datos,
+              respuesta: b.respuesta,
+              consejo: b.consejo,
+              revision: b.revision,
+              revisar: b.revisar,
+              expuestos: leerDatos(b.expuestos),
+              incidente: b.incidente,
+              deteccion: b.deteccion,
+              aviso: b.aviso ?? b.fecha,
+              origen: b.origen,
+              proveedor_anonimo: b.proveedor_anonimo,
+              privacidad: e.privacidad,
+              sancion: sancionPorSlug.get(s) ?? null,
+              certificaciones: certificacionesPorSlug.get(s) ?? [],
+              slug: s,
+              fuentes: fuentesPorSlug.get(s) ?? [],
+            }
+          })
+          const indiceEmpresa = new Map(empresasRaw.map((e, i) => [e.id, i]))
+          const registroCliente = {
+            e: empresasRaw.map((e) => [
+              e.id,
+              e.nombre,
+              e.ibex35,
+              e.gran_empresa,
+              e.publica,
+              e.participacion_publica,
+              e.sector,
+            ]),
+            b: brechas.map((b) => [
+              indiceEmpresa.get(b.empresa),
+              b.fecha,
+              riesgos.indexOf(b.riesgo),
+              b.resumen,
+              normalizar(b.datos + ' ' + b.titulo),
+              b.revisar ? 1 : 0,
+              detallar(b.datosOriginales, b.expuestos),
+            ]),
+          }
+          return { brechas, empresas: empresasRaw, origenes, registroCliente }
         }
-        cache = `export const brechas = ${JSON.stringify(brechas)};\nexport const empresas = ${JSON.stringify(empresasRaw)};\nexport const origenes = ${JSON.stringify(origenes)};\nexport const registroCliente = ${JSON.stringify(registroCliente)};`
+        const original = registroDelBuild()
+        cache = `const es = ${JSON.stringify(preparar(original))};
+          const cat = ${JSON.stringify(preparar(traducirRegistro(original)))};
+          export const { brechas, empresas } = es;
+          export const registro = (ca) => ca ? cat : es;`
       }
       return cache
     },
@@ -136,13 +171,6 @@ function aepdPortadaPlugin() {
         mensual
           .filter(({ periodo }) => periodo.startsWith(year))
           .reduce((total, { valor }) => total + valor, 0)
-      const mesLargo = new Intl.DateTimeFormat('es-ES', {
-        timeZone: 'UTC',
-        month: 'long',
-        year: 'numeric',
-      })
-      const soloMes = new Intl.DateTimeFormat('es-ES', { timeZone: 'UTC', month: 'long' })
-      const fechaDe = (m) => new Date(m + '-01T12:00:00Z')
       const year = ultimo.mes.slice(0, 4)
       const previo = String(Number(year) - 1)
       const totalActual = totalAnual(notificaciones, year)
@@ -150,18 +178,16 @@ function aepdPortadaPlugin() {
       const recibidas = ultimo.entrada.Recibidas
       const anterior = notificaciones.mensual.at(-2)
       const datos = {
-        mes: mesLargo.format(fechaDe(ultimo.mes)),
-        mesSolo: soloMes.format(fechaDe(ultimo.mes)),
+        mes: ultimo.mes,
         year,
         previo,
         url: ultimo.url,
         formulario: ultimo.entrada['Formulario en la sede electrónica'],
         recibidas,
-        anteriorMesSolo: soloMes.format(fechaDe(anterior.periodo)),
+        anterior: anterior.periodo,
         variacion: recibidas / anterior.valor - 1,
         totalPrevio,
         totalActual,
-        veces: totalActual / totalPrevio,
         malintencionado: ultimo.intencion.Malintencionado,
         personasUltimo: personasMensual.at(-1).valor,
         medios: Object.entries(ultimo.medios)
@@ -176,16 +202,6 @@ function aepdPortadaPlugin() {
   }
 }
 
-// Evita el helper __vitePreload (~1,8 KB) en import() dinámicos del cliente (solo cargan JS puro).
-function sinModulePreloadPlugin() {
-  return {
-    name: 'sin-module-preload',
-    configEnvironment(name) {
-      if (name === 'client') return { build: { modulePreload: false } }
-    },
-  }
-}
-
 export default defineConfig({
   site: 'https://brechas.es',
   // No usamos astro:assets en runtime: evita empaquetar el endpoint /_image y ~43 KB muertos en el Worker.
@@ -195,27 +211,81 @@ export default defineConfig({
     endpoint: { entrypoint: './src/data/sin-imagen.ts' },
   },
   session: false,
-  // Fichas unidas a otra del mismo incidente.
-  redirects: { '/brecha/renfe-2026-10-03/': '/brecha/renfe-2026-09-25/' },
   integrations: [
-    { name: 'estilos', hooks: { 'astro:build:done': estilos } },
+    // La misma plantilla sirve ambos idiomas, incluidos getStaticPaths y las rutas del Worker.
+    {
+      name: 'catala',
+      hooks: {
+        'astro:config:setup': ({ injectRoute }) => {
+          for (const fichero of globSync('**/*.astro', { cwd: 'src/pages' })) {
+            const archivo = fichero.replaceAll('\\', '/')
+            if (archivo === '404.astro' || archivo.split('/').some((parte) => parte.startsWith('_')))
+              continue
+            const ruta = '/' + archivo.replace(/(?:^|\/)index\.astro$/, '').replace(/\.astro$/, '')
+            injectRoute({ pattern: enCa(ruta), entrypoint: './src/pages/' + archivo })
+          }
+          for (const archivo of ['rss.xml', 'datos/registro.json', 'datos/novedades.json'])
+            injectRoute({ pattern: '/ca/' + archivo, entrypoint: './src/pages/' + archivo + '.ts' })
+        },
+      },
+    },
+    {
+      name: 'estilos',
+      hooks: { 'astro:build:done': (salida) => estilos(salida, hash(codigoTema), versionBuild) },
+    },
+    {
+      name: 'imagenes-del-registro',
+      hooks: {
+        'astro:server:setup': ({ server }) => {
+          for (const ca of [false, true]) {
+            const base = ca ? '/ca/2026' : '/2026'
+            for (const [ruta, vertical] of [
+              [base + '/resumen.png', true],
+              ['/og' + base + '.png', false],
+            ]) {
+              server.middlewares.use(ruta, async (_, res, next) => {
+                try {
+                  const { laminaAnual } = await import('./scripts/lamina-anual.mjs')
+                  const imagen = laminaAnual(registroDelBuild().brechas, ca, vertical)
+                  res.setHeader('Content-Type', 'image/png')
+                  res.end(imagen)
+                } catch (error) {
+                  next(error)
+                }
+              })
+            }
+          }
+          server.middlewares.use(rutaMosaico, async (_, res, next) => {
+            try {
+              const { mosaico } = await import('./scripts/mosaico.mjs')
+              const imagen = await mosaico()
+              res.setHeader('Content-Type', 'image/avif')
+              res.end(imagen)
+            } catch (error) {
+              next(error)
+            }
+          })
+        },
+      },
+    },
     {
       name: 'tarjetas-sociales',
       hooks: {
         'astro:build:done': async ({ dir }) => {
           const { tarjetas } = await import('./scripts/tarjetas.mjs')
-          await tarjetas({ dir })
+          await tarjetas({ dir, registro: registroDelBuild() })
         },
       },
     },
   ],
   build: { inlineStylesheets: 'never' },
   vite: {
-    plugins: [aepdPortadaPlugin(), registroEstaticoPlugin(), sinModulePreloadPlugin()],
-    build: { assetsInlineLimit: 0, modulePreload: false },
+    plugins: [aepdPortadaPlugin(), registroEstaticoPlugin(), ultimaAltaPlugin()],
+    build: { assetsInlineLimit: 0, modulePreload: { polyfill: false } },
     define: {
-      'import.meta.env.BRECHAS_BUILD': JSON.stringify(Date.now().toString(36)),
-      'import.meta.env.BRECHAS_TRANSICIONES_HASH': JSON.stringify(hashTransiciones),
+      'import.meta.env.BRECHAS_BUILD': JSON.stringify(versionBuild),
+      'import.meta.env.BRECHAS_TRANSICIONES_HASH': JSON.stringify(hash(codigoTransiciones)),
+      'import.meta.env.BRECHAS_TEMA_HASH': JSON.stringify(hash(codigoTema)),
     },
   },
 })

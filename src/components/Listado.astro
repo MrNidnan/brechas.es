@@ -3,98 +3,68 @@ import '../styles/registro.css'
 import '../styles/etiquetas-iconos.css'
 import AyudaRiesgo from './AyudaRiesgo.astro'
 import Buscador from './Buscador.astro'
+import Explorar from './Explorar.astro'
 import Icon from './Icon.astro'
+import NotaRegistro from './NotaRegistro.astro'
 import Layout from './Layout.astro'
-import * as datos from '../data/consultas'
-import { describir, ruta, rutaCanonica, type Filtros, type Vista } from '../data/filtros'
-import { lista } from '../data/lista'
-import { sinResultados } from '../data/sin-resultados'
+import { listado } from '../data/consultas'
+import { resumirLista, ruta, type Filtros, type Vista } from '../data/filtros'
+import { idioma } from '../data/idioma'
 
+const { ca, t, enlace } = idioma(Astro.url)
 interface Props {
   vista: Vista
   filtros: Filtros
 }
 const { vista, filtros } = Astro.props
-const porEmpresa = vista === 'empresas'
-const [brechas, anios, sectores] = await Promise.all([
-  datos.filtrar(filtros),
-  datos.anios(),
-  datos.sectores(),
-])
-const ids = new Set(brechas.map((b) => b.empresa))
-const empresas = porEmpresa ? await datos.empresas(ids) : []
-const { html, enlaces, pagina, paginas } = lista(vista, filtros, brechas, empresas)
-
-const vacio = brechas.length
-  ? ''
-  : sinResultados(
-      vista,
-      filtros,
-      await datos.empresas(),
-      (await datos.filtrar({ q: filtros.q })).length,
-    )
-
-const detalle = describir(filtros, vista, sectores)
-const titulo =
-  (porEmpresa
-    ? 'Empresas con brechas de seguridad'
-    : detalle
-      ? 'Brechas de seguridad'
-      : 'Todas las brechas') +
-  (detalle ? ' ' + detalle : porEmpresa ? '' : ' de seguridad') +
-  (filtros.q ? ` con «${filtros.q}»` : '')
-const total =
-  brechas.length +
-  (brechas.length === 1 ? ' brecha en ' : ' brechas en ') +
-  ids.size +
-  (ids.size === 1 ? ' empresa' : ' empresas')
-const tituloPagina = titulo + (pagina > 1 ? ', página ' + pagina : '')
+const { indice, brechas, enlaces, sectores, recuento, titulo, pagina, total, descripcion, noindex, resultados } =
+  await listado(vista, filtros, ca)
+const anios = indice.anios()
 ---
 
 <Layout
-  title={tituloPagina}
-  canonica={rutaCanonica(vista, filtros)}
+  title={pagina}
   imagePath={
     ruta(
       vista,
-      filtros.anio
-        ? { anio: filtros.anio }
-        : filtros.riesgo
-          ? { riesgo: filtros.riesgo }
-          : { sector: filtros.sector },
+      !recuento[vista]
+        ? {}
+        : filtros.anio
+          ? { anio: filtros.anio }
+          : filtros.riesgo
+            ? { riesgo: filtros.riesgo }
+            : filtros.sector
+              ? { sector: filtros.sector }
+              : filtros.dato
+                ? { dato: filtros.dato }
+                : { reiteradas: filtros.reiteradas },
     )
   }
-  description={`${tituloPagina}: ${total} en España, con ${porEmpresa ? 'el número de casos y la fecha del último aviso de cada una' : 'los datos afectados, la fecha del aviso y las fuentes de cada caso'}.`}
+  description={descripcion}
   items={enlaces}
-  noindex={!!filtros.q || !brechas.length}
+  {noindex}
   transiciones
   sprite
 >
   <section aria-labelledby="titulo" class="listado">
-    <a class="back" href="/">
+    <a class="back" href={enlace('/')}>
       <Icon name="back" />
-      Portada
+      {t('Portada', 'Inici')}
     </a>
     <span id="ancla-arriba" aria-hidden="true"></span>
     <h1 id="titulo">{titulo}</h1>
-    <Buscador {vista} {anios} {sectores} {filtros} brechas={brechas.length} empresas={ids.size} />
-    <div id="resultados">
-      <Fragment set:html={brechas.length ? html : vacio} />
-    </div>
+    <Buscador {vista} {anios} {sectores} {filtros} {recuento} />
+    <div id="resultados" set:html={resultados} />
     <AyudaRiesgo />
     <p class="sr" aria-live="polite" id="total">
       {total}
-      {paginas > 1 && `. Página ${pagina} de ${paginas}`}
     </p>
-    <p class="note">
-      Estos son los casos que tenemos documentados. No podemos garantizar que sean todos los que existen.
-      La fecha corresponde al aviso o a la publicación citada.{' '}
-      <a href="/criterios/">Cómo verificamos los casos</a> ·{' '}
-      <a href="/criterios/#etiquetas">Qué significan los iconos</a>
-    </p>
-    <button id="arriba" type="button" aria-label="Volver al inicio del listado">
+    <NotaRegistro />
+    <button id="arriba" type="button" aria-label={t('Volver al inicio del listado', 'Torna a l’inici de la llista')}>
       <Icon name="up" size={18} />
     </button>
   </section>
+  {/* Fuera de la sección para que la barra de búsqueda fija no la tape. */}
+  <Explorar {vista} {indice} resumen={resumirLista(vista, brechas, ca)} />
 </Layout>
 <script src="../registro.ts"></script>
